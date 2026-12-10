@@ -249,6 +249,42 @@ app.get('/index.html', requirePageAuth(), (_req, res) => res.sendFile(path.join(
 app.get('/pay', ensureClientId(), (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'pay.html')));
 app.get('/admin', (_req, res) => res.sendFile(path.join(PUBLIC_DIR, 'admin.html')));
 
+function authErrorPage(message) {
+  return `<html><body style="font-family:system-ui;padding:40px;max-width:620px;margin:0 auto"><h2>授权链接不可用</h2><p>${message}</p><p><a href="/">返回首页</a></p></body></html>`;
+}
+
+// 授权链接入口：打开即绑定当前浏览器，进入操作页
+app.get('/auth/:token', ensureClientId(), (req, res) => {
+  const link = store.getAuthLinkByToken(req.params.token);
+  if (!link || link.status !== 'active') return res.status(404).type('html').send(authErrorPage('链接不存在或已被删除。'));
+  if (Number(link.expires_at) < Date.now()) return res.status(410).type('html').send(authErrorPage('链接已过期，请联系管理员重新生成。'));
+  if (link.used_client_id && link.used_client_id !== req.clientId) {
+    return res.status(403).type('html').send(authErrorPage('该链接已绑定其他浏览器，不能重复使用。'));
+  }
+
+  let entitlementId = link.entitlement_id;
+  if (!entitlementId) {
+    const entitlement = store.createEntitlement({ uses: Math.max(1, Number(link.slots) || 1), note: `授权链接 ${link.name || link.id}` });
+    entitlementId = entitlement.id;
+    store.markAuthLinkUsed(link.id, req.clientId, entitlementId);
+  } else {
+    const entitlement = store.getEntitlement(entitlementId);
+    if (!entitlement || entitlement.status !== 'active') {
+      return res.status(403).type('html').send(authErrorPage('授权已被撤销，请联系管理员。'));
+    }
+  }
+
+  // 同一链接同一浏览器，重新发放有效会话
+  const maxAge = Math.max(1, Math.floor((Number(link.expires_at) - Date.now()) / 1000));
+  store.createSession(req.clientId, entitlementId, {
+    userAgent: req.headers['user-agent'] || '',
+    ip: req.ip,
+    expiresAt: Number(link.expires_at)
+  });
+  setCookie(req, res, 'rt_session', req.clientId, { maxAge });
+  res.redirect('/');
+});
+
 app.use(express.static(PUBLIC_DIR, { index: false }));
 
 // 失败截图只允许任务所属浏览器访问
@@ -698,6 +734,49 @@ app.delete('/api/admin/orders/:id', requireAdmin(), (req, res) => {
   }
   store.deleteOrder(order.id);
   store.audit('order.delete', order.id);
+  res.json({ ok: true });
+});
+
+function authLinkView(link, req) {
+  const status = link.status === 'deleted'
+    ? 'deleted'
+    : Number(link.expires_at) < Date.now()
+      ? 'expired'
+      : 'active';
+  return {
+    id: link.id,
+    name: link.name || '',
+    slots: link.slots,
+    status,
+    createdAt: link.created_at,
+    expiresAt: link.expires_at,
+    usedAt: link.used_at,
+    url: `${req.protocol}://${req.get('host')}/auth/${link.token}`
+  };
+}
+
+app.get('/api/admin/auth-links', requireAdmin(), (req, res) => {
+  res.json({ links: store.listAuthLinks(200).map(link => authLinkView(link, req)) });
+});
+
+app.post('/api/admin/auth-links', requireAdmin(), (req, res) => {
+  const name = String(req.body?.name || '').trim().slice(0, 100);
+  const slots = Math.max(1, Math.min(100, Math.floor(Number(req.body?.slots) || 1)));
+  const hours = Math.max(1, Math.min(8760, Number(req.body?.hours) || 24));
+  const link = store.createAuthLink({ name, slots, expiresAt: Date.now() + hours * 3600 * 1000 });
+  store.audit('authLink.create', `${link.id} slots=${slots} hours=${hours}`);
+  res.json({ link: authLinkView(link, req) });
+});
+
+app.delete('/api/admin/auth-links/:id', requireAdmin(), (req, res) => {
+  const link = store.getAuthLink(req.params.id);
+  if (!link) return res.status(404).json({ message: '授权链接不存在' });
+  store.deleteAuthLink(link.id);
+  if (link.entitlement_id) {
+    store.setEntitlementStatus(link.entitlement_id, 'disabled');
+    store.deleteSessionsByEntitlement(link.entitlement_id);
+  }
+  store.audit('authLink.delete', link.id);
   res.json({ ok: true });
 });
 

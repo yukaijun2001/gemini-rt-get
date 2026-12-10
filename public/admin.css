@@ -75,3 +75,11 @@ button.good { color: #047857; border-color: #a7f3d0; background: #ecfdf5; }
   .network-row { grid-template-columns: 1fr 54px; }
   .network-row .net-address, .network-row .net-fee { grid-column: 1 / -1; }
 }
+
+.link-create { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.link-create input { min-height: 38px; border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; font-size: 13px; background: #fff; }
+.link-create #linkName { width: 220px; }
+.link-create #linkSlots { width: 120px; }
+.link-create #linkHours { width: 130px; }
+.link-hint { margin: 0 0 12px; }
+.link-url { width: 320px; max-width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; font: 11px ui-monospace, Menlo, monospace; color: #4b5563; background: #fafbff; }

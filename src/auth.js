@@ -50,7 +50,9 @@ export function attachSession(store) {
     const sid = req.cookies.rt_session;
     if (sid) {
       const session = store.getSession(sid);
-      if (session && session.entitlement_status === 'active') {
+      if (session && session.expires_at && session.expires_at < Date.now()) {
+        store.deleteSession(sid);
+      } else if (session && session.entitlement_status === 'active') {
         req.session = session;
         req.entitlement = {
           id: session.entitlement_id,

@@ -95,7 +95,24 @@ export class Store {
         detail TEXT,
         created_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS auth_links (
+        id TEXT PRIMARY KEY,
+        token TEXT UNIQUE NOT NULL,
+        name TEXT,
+        slots INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        used_at INTEGER,
+        used_client_id TEXT,
+        entitlement_id TEXT,
+        status TEXT NOT NULL DEFAULT 'active'
+      );
     `);
+    const sessionColumns = this.db.prepare('PRAGMA table_info(sessions)').all();
+    if (!sessionColumns.some(column => column.name === 'expires_at')) {
+      this.db.exec('ALTER TABLE sessions ADD COLUMN expires_at INTEGER');
+    }
     // 服务重启后所有“预占”都视为失效：进行中的任务已经全部中断
     this.db.prepare('UPDATE entitlements SET reserved_uses = 0').run();
   }
@@ -187,13 +204,13 @@ export class Store {
 
   // ---------- sessions ----------
 
-  createSession(id, entitlementId, { userAgent = '', ip = '' } = {}) {
+  createSession(id, entitlementId, { userAgent = '', ip = '', expiresAt = null } = {}) {
     const ts = now();
     this.db.prepare(`
-      INSERT INTO sessions (id, entitlement_id, user_agent, ip, created_at, last_seen_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET entitlement_id = excluded.entitlement_id, last_seen_at = excluded.last_seen_at
-    `).run(id, entitlementId, userAgent, ip, ts, ts);
+      INSERT INTO sessions (id, entitlement_id, user_agent, ip, created_at, last_seen_at, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET entitlement_id = excluded.entitlement_id, last_seen_at = excluded.last_seen_at, expires_at = excluded.expires_at
+    `).run(id, entitlementId, userAgent, ip, ts, ts, expiresAt);
     return this.getSession(id);
   }
 
@@ -336,6 +353,45 @@ export class Store {
 
   listUnmatchedDeposits(limit = 100) {
     return this.db.prepare('SELECT * FROM deposits WHERE order_id IS NULL ORDER BY insert_time DESC LIMIT ?').all(limit);
+  }
+
+  // ---------- auth links ----------
+
+  createAuthLink({ name = '', slots = 1, expiresAt }) {
+    const id = randomUUID();
+    const token = randomBytes(32).toString('base64url');
+    const ts = now();
+    this.db.prepare(`
+      INSERT INTO auth_links (id, token, name, slots, expires_at, created_at, status)
+      VALUES (?, ?, ?, ?, ?, ?, 'active')
+    `).run(id, token, name, slots, expiresAt, ts);
+    return this.getAuthLink(id);
+  }
+
+  getAuthLink(id) {
+    return this.db.prepare('SELECT * FROM auth_links WHERE id = ?').get(id) || null;
+  }
+
+  getAuthLinkByToken(token) {
+    return this.db.prepare('SELECT * FROM auth_links WHERE token = ?').get(String(token || '')) || null;
+  }
+
+  listAuthLinks(limit = 200) {
+    return this.db.prepare('SELECT * FROM auth_links ORDER BY created_at DESC LIMIT ?').all(limit);
+  }
+
+  markAuthLinkUsed(id, clientId, entitlementId) {
+    this.db.prepare(`
+      UPDATE auth_links SET used_at = ?, used_client_id = ?, entitlement_id = ? WHERE id = ?
+    `).run(now(), clientId, entitlementId, id);
+  }
+
+  deleteAuthLink(id) {
+    this.db.prepare("UPDATE auth_links SET status = 'deleted' WHERE id = ?").run(id);
+  }
+
+  deleteSessionsByEntitlement(entitlementId) {
+    this.db.prepare('DELETE FROM sessions WHERE entitlement_id = ?').run(entitlementId);
   }
 
   // ---------- stats / audit ----------

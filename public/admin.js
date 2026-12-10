@@ -13,6 +13,12 @@ const loginMessage = $('loginMessage');
 const statsEl = $('stats');
 const ordersTable = $('ordersTable');
 const depositsTable = $('depositsTable');
+const authLinksTable = $('authLinksTable');
+const linkName = $('linkName');
+const linkSlots = $('linkSlots');
+const linkHours = $('linkHours');
+const createLinkBtn = $('createLink');
+const linkMessage = $('linkMessage');
 const payCoin = $('payCoin');
 const networkRowsEl = $('networkRows');
 const payPrice = $('payPrice');
@@ -158,6 +164,80 @@ async function loadOrders() {
     </tbody>`;
 }
 
+const LINK_STATUS = { active: '可用', expired: '已过期', deleted: '已删除' };
+
+async function loadAuthLinks() {
+  const data = await api('/api/admin/auth-links');
+  const rows = data.links || [];
+  authLinksTable.innerHTML = `
+    <thead><tr>
+      <th>备注</th><th>可开槽位</th><th>有效期至</th><th>状态</th><th>链接</th><th>操作</th>
+    </tr></thead>
+    <tbody>${rows.map(link => `
+      <tr>
+        <td>${escapeAttr(link.name) || '—'}</td>
+        <td>${link.slots}</td>
+        <td>${fmtTime(link.expiresAt)}</td>
+        <td><span class="badge-status ${link.status}">${LINK_STATUS[link.status] || link.status}</span></td>
+        <td>
+          ${link.status === 'deleted' ? '—' : `<div class="link-cell">
+            <input class="link-url" readonly value="${escapeAttr(link.url)}" />
+            <button class="tiny" data-copy-link="${escapeAttr(link.url)}">复制</button>
+          </div>`}
+        </td>
+        <td>${link.status === 'deleted' ? '' : `<button class="tiny danger" data-delete-link="${link.id}">删除</button>`}</td>
+      </tr>`).join('') || '<tr><td colspan="6" class="muted">暂无授权链接</td></tr>'}
+    </tbody>`;
+}
+
+async function createAuthLink() {
+  createLinkBtn.disabled = true;
+  showMessage(linkMessage, '');
+  try {
+    const data = await api('/api/admin/auth-links', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: linkName.value.trim(),
+        slots: Number(linkSlots.value),
+        hours: Number(linkHours.value)
+      })
+    });
+    linkName.value = '';
+    showMessage(linkMessage, `已生成链接：${data.link.url}`, true);
+    await loadAuthLinks();
+  } catch (error) {
+    showMessage(linkMessage, error.message || '生成失败');
+  } finally {
+    createLinkBtn.disabled = false;
+  }
+}
+
+createLinkBtn.addEventListener('click', createAuthLink);
+
+authLinksTable.addEventListener('click', async event => {
+  const copyButton = event.target.closest('[data-copy-link]');
+  if (copyButton) {
+    try {
+      await navigator.clipboard.writeText(copyButton.dataset.copyLink);
+      copyButton.textContent = '已复制';
+      setTimeout(() => { copyButton.textContent = '复制'; }, 1200);
+    } catch {
+      const input = copyButton.parentElement.querySelector('.link-url');
+      input?.select();
+    }
+    return;
+  }
+  const deleteButton = event.target.closest('[data-delete-link]');
+  if (!deleteButton) return;
+  if (!window.confirm('删除后该授权链接立即失效，用户会被踢出，确定删除吗？')) return;
+  try {
+    await api(`/api/admin/auth-links/${deleteButton.dataset.deleteLink}`, { method: 'DELETE' });
+    await loadAuthLinks();
+  } catch (error) {
+    alert(error.message);
+  }
+});
+
 async function loadDeposits() {
   const data = await api('/api/admin/deposits');
   const rows = data.deposits || [];
@@ -266,6 +346,7 @@ async function refreshAll() {
     await loadOverview();
     await loadOrders();
     await loadDeposits();
+    await loadAuthLinks();
     await loadPaymentSettings();
   } catch (error) {
     if (error.message !== '未登录') console.error(error);
@@ -297,6 +378,7 @@ for (const tab of document.querySelectorAll('.tab')) {
     for (const panel of document.querySelectorAll('.tab-panel')) panel.hidden = true;
     $('tab-' + tab.dataset.tab).hidden = false;
     if (tab.dataset.tab === 'payment') loadPaymentSettings().catch(error => showMessage(paymentMessage, error.message));
+    if (tab.dataset.tab === 'authlinks') loadAuthLinks().catch(error => showMessage(linkMessage, error.message));
   });
 }
 
