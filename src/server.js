@@ -771,13 +771,13 @@ app.post('/api/admin/auth-links', requireAdmin(), (req, res) => {
 app.delete('/api/admin/auth-links/:id', requireAdmin(), (req, res) => {
   const link = store.getAuthLink(req.params.id);
   if (!link) return res.status(404).json({ message: '授权链接不存在' });
-  store.deleteAuthLink(link.id);
   if (link.entitlement_id) {
     store.setEntitlementStatus(link.entitlement_id, 'disabled');
     store.deleteSessionsByEntitlement(link.entitlement_id);
   }
+  store.purgeAuthLink(link.id);
   store.audit('authLink.delete', link.id);
-  res.json({ ok: true });
+  res.json({ ok: true, purged: true });
 });
 
 app.get('/api/admin/deposits', requireAdmin(), (_req, res) => {

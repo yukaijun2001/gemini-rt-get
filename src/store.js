@@ -390,6 +390,10 @@ export class Store {
     this.db.prepare("UPDATE auth_links SET status = 'deleted' WHERE id = ?").run(id);
   }
 
+  purgeAuthLink(id) {
+    return this.db.prepare('DELETE FROM auth_links WHERE id = ?').run(id).changes;
+  }
+
   deleteSessionsByEntitlement(entitlementId) {
     this.db.prepare('DELETE FROM sessions WHERE entitlement_id = ?').run(entitlementId);
   }

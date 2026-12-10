@@ -185,7 +185,7 @@ async function loadAuthLinks() {
             <button class="tiny" data-copy-link="${escapeAttr(link.url)}">复制</button>
           </div>`}
         </td>
-        <td>${link.status === 'deleted' ? '' : `<button class="tiny danger" data-delete-link="${link.id}">删除</button>`}</td>
+        <td><button class="tiny danger" data-delete-link="${link.id}">删除记录</button></td>
       </tr>`).join('') || '<tr><td colspan="6" class="muted">暂无授权链接</td></tr>'}
     </tbody>`;
 }
@@ -229,7 +229,7 @@ authLinksTable.addEventListener('click', async event => {
   }
   const deleteButton = event.target.closest('[data-delete-link]');
   if (!deleteButton) return;
-  if (!window.confirm('删除后该授权链接立即失效，用户会被踢出，确定删除吗？')) return;
+  if (!window.confirm('删除记录后该授权链接立即失效，用户会被踢出，且记录不可恢复，确定删除吗？')) return;
   try {
     await api(`/api/admin/auth-links/${deleteButton.dataset.deleteLink}`, { method: 'DELETE' });
     await loadAuthLinks();
