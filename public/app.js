@@ -6,11 +6,38 @@ const clearBtn = document.getElementById('clear');
 const summaryEl = document.getElementById('summary');
 const liveEl = document.getElementById('live');
 const addrBtn = document.getElementById('addr');
+const creditsEl = document.getElementById('credits');
 
 let slots = [];
 let latestJobs = [];
 let concurrency = 2;
 let seq = 0;
+let lastStatuses = new Map();
+let maxSlots = 1;
+let capacityInitialized = false;
+
+function redirectToPay() {
+  if (location.pathname !== '/pay') location.href = '/pay';
+}
+
+async function loadMe() {
+  try {
+    const response = await fetch('/api/me');
+    if (response.status === 401) {
+      redirectToPay();
+      return;
+    }
+    const data = await response.json();
+    creditsEl.textContent = data.availableUses;
+    maxSlots = Math.max(1, Number(data.totalPurchased) || 0);
+    if (!capacityInitialized) {
+      capacityInitialized = true;
+      const desired = Math.min(maxSlots, 100);
+      while (slots.length < desired) createSlot();
+    }
+    updateCapacity();
+  } catch {}
+}
 
 const STATUS_LABEL = { queued: '排队中', running: '进行中', success: '成功', failed: '失败' };
 
@@ -47,6 +74,7 @@ function flash(button, text = '已复制') {
 }
 
 function createSlot({ line = '', jobId = null, submitting = false } = {}) {
+  if (!jobId && slots.length >= maxSlots) return null;
   const el = slotTemplate.content.firstElementChild.cloneNode(true);
   const slot = {
     key: ++seq,
@@ -99,7 +127,8 @@ function createSlot({ line = '', jobId = null, submitting = false } = {}) {
 
   slotsEl.append(el);
   slots.push(slot);
-  updateSlot(slot);
+  for (const item of slots) updateSlot(item);
+  updateCapacity();
   return slot;
 }
 
@@ -174,7 +203,7 @@ function updateLive() {
 function updateSummary() {
   const success = latestJobs.filter(job => job.status === 'success').length;
   const failed = latestJobs.filter(job => job.status === 'failed').length;
-  summaryEl.textContent = `槽位 ${slots.length} · 成功 ${success} · 失败 ${failed}`;
+  summaryEl.textContent = `槽位 ${slots.length}/${maxSlots} · 成功 ${success} · 失败 ${failed}`;
 }
 
 function render() {
@@ -191,9 +220,29 @@ function render() {
     }
   }
 
+  trimEmptySlots();
   for (const slot of slots) updateSlot(slot);
   updateLive();
   updateSummary();
+}
+
+function updateCapacity() {
+  const atCap = slots.length >= maxSlots;
+  addSlotBtn.disabled = atCap;
+  addSlotBtn.textContent = atCap ? `已达上限（${maxSlots} 个槽位）` : '+ 添加槽位';
+  addSlotBtn.title = atCap ? `购买次数决定最多 ${maxSlots} 个槽位` : '';
+  updateSummary();
+}
+
+function trimEmptySlots() {
+  for (let i = slots.length - 1; i >= 0 && slots.length > maxSlots; i -= 1) {
+    const slot = slots[i];
+    if (slot.jobId || slot.submitting || slot.line.trim()) continue;
+    slot.el.remove();
+    slots.splice(i, 1);
+  }
+  renumber();
+  updateCapacity();
 }
 
 function renumber() {
@@ -203,6 +252,7 @@ function renumber() {
 }
 
 function maybeAddSlot() {
+  if (slots.length >= maxSlots) return;
   const last = slots[slots.length - 1];
   if (!last || last.jobId || last.submitting || last.line.trim()) createSlot();
 }
@@ -259,6 +309,7 @@ async function resetSlot(slot) {
     updateSlot(slot);
     updateLive();
     updateSummary();
+    loadMe();
   } catch (error) {
     slot.error = error.message || '重置失败';
     updateSlot(slot);
@@ -272,7 +323,7 @@ function removeSlotElement(slot) {
   slots.splice(index, 1);
   if (!slots.length) createSlot();
   renumber();
-  updateSummary();
+  updateCapacity();
 }
 
 function removeSlot(slot) {
@@ -296,9 +347,10 @@ startAllBtn.addEventListener('click', async () => {
 });
 
 addSlotBtn.addEventListener('click', () => {
+  if (slots.length >= maxSlots) return;
   const slot = slots.find(item => !item.jobId && !item.line.trim() && !item.submitting);
   if (slot) slot.input.focus();
-  else createSlot().input.focus();
+  else { const created = createSlot(); if (created) created.input.focus(); }
 });
 
 clearBtn.addEventListener('click', async () => {
@@ -315,11 +367,19 @@ clearBtn.addEventListener('click', async () => {
     }
   }
   render();
+  loadMe();
 });
 
 const events = new EventSource('/api/events');
 events.onmessage = event => {
   latestJobs = JSON.parse(event.data);
+  let changed = false;
+  for (const job of latestJobs) {
+    const previous = lastStatuses.get(job.id);
+    if (previous && previous !== job.status && (job.status === 'success' || job.status === 'failed')) changed = true;
+    lastStatuses.set(job.id, job.status);
+  }
+  if (changed) loadMe();
   render();
   maybeAddSlot();
 };
@@ -356,7 +416,9 @@ addrBtn.addEventListener('click', async () => {
 });
 
 loadInfo();
+loadMe();
+setInterval(loadMe, 15000);
 
 setTimeout(() => {
-  if (!slots.length) createSlot();
+  if (!slots.length && !capacityInitialized) createSlot();
 }, 2500);

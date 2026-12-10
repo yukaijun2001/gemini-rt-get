@@ -8,6 +8,7 @@ APP_DIR="${APP_DIR:-}"
 APP_DIR_EXPLICIT="${APP_DIR:+1}"
 APP_DIR="${APP_DIR:-$HOME/gemini-rt-get}"
 SKIP_PULL="${SKIP_PULL:-0}"
+PUBLIC_URL="${PUBLIC_URL:-}"
 
 info() { printf '\033[36m[deploy]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[deploy]\033[0m %s\n' "$*"; }
@@ -15,6 +16,23 @@ die() { printf '\033[31m[deploy] %s\033[0m\n' "$*" >&2; exit 1; }
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "缺少命令: $1"
+}
+
+generate_password() {
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 12
+  else
+    od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
+  fi
+}
+
+validate_port() {
+  case "$PORT" in
+    ''|*[!0-9]*) die "PORT 必须是数字: $PORT" ;;
+  esac
+  if [[ "$PORT" -lt 1 || "$PORT" -gt 65535 ]]; then
+    die "PORT 超出范围（1-65535）: $PORT"
+  fi
 }
 
 detect_ip() {
@@ -62,7 +80,7 @@ install_docker() {
 }
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -z "$APP_DIR_EXPLICIT" && -f "$SCRIPT_DIR/docker-compose.yml" && -d "$SCRIPT_DIR/.git" ]]; then
+if [[ -z "$APP_DIR_EXPLICIT" && -f "$SCRIPT_DIR/docker-compose.yml" ]]; then
   APP_DIR="$SCRIPT_DIR"
 fi
 export APP_DIR
@@ -71,6 +89,8 @@ SUDO=""
 if [[ "${EUID:-$(id -u)}" -ne 0 ]] && command -v sudo >/dev/null 2>&1; then
   SUDO="sudo"
 fi
+
+validate_port
 
 if ! command -v git >/dev/null 2>&1; then
   install_git
@@ -87,9 +107,13 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 if [[ ! -d "$APP_DIR/.git" ]]; then
-  info "克隆仓库到 $APP_DIR"
-  mkdir -p "$(dirname "$APP_DIR")"
-  git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$APP_DIR"
+  if [[ -f "$APP_DIR/package.json" && -f "$APP_DIR/docker-compose.yml" ]]; then
+    info "检测到当前目录已有项目文件，跳过 git clone"
+  else
+    info "克隆仓库到 $APP_DIR"
+    mkdir -p "$(dirname "$APP_DIR")"
+    git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$APP_DIR"
+  fi
 elif [[ "$SKIP_PULL" != "1" ]]; then
   info "拉取 $BRANCH 最新代码"
   git -C "$APP_DIR" fetch --depth 1 origin "$BRANCH"
@@ -101,11 +125,20 @@ if ! command -v docker >/dev/null 2>&1; then
 fi
 
 if ! docker info >/dev/null 2>&1; then
-  if [[ "$(uname -s)" != "Darwin" && "$EUID" -ne 0 ]] && command -v sudo >/dev/null 2>&1; then
-    info "Docker 需要更高权限，切换为 sudo 执行"
-    exec sudo -E bash "$0" "$@"
+  if [[ "$(uname -s)" != "Darwin" ]]; then
+    if command -v systemctl >/dev/null 2>&1; then
+      info "尝试启动 Docker 服务"
+      $SUDO systemctl start docker >/dev/null 2>&1 || true
+      sleep 2
+    fi
   fi
-  die "Docker 守护进程未运行，请先启动 Docker"
+  if ! docker info >/dev/null 2>&1; then
+    if [[ "$(uname -s)" != "Darwin" && "$EUID" -ne 0 ]] && command -v sudo >/dev/null 2>&1; then
+      info "Docker 需要更高权限，切换为 sudo 执行"
+      exec sudo -E bash "$0" "$@"
+    fi
+    die "Docker 守护进程未运行，请先启动 Docker"
+  fi
 fi
 
 if ! docker compose version >/dev/null 2>&1; then
@@ -113,7 +146,11 @@ if ! docker compose version >/dev/null 2>&1; then
     die "检测到 docker-compose v1，请安装 Docker Compose v2（docker compose）"
   fi
   if [[ "$(uname -s)" != "Darwin" ]]; then
-    $SUDO apt-get install -y docker-compose-plugin 2>/dev/null || true
+    if command -v apt-get >/dev/null 2>&1; then
+      $SUDO apt-get install -y docker-compose-plugin 2>/dev/null || true
+    elif command -v dnf >/dev/null 2>&1; then
+      $SUDO dnf install -y docker-compose-plugin 2>/dev/null || true
+    fi
   fi
   docker compose version >/dev/null 2>&1 || die "缺少 docker compose 插件"
 fi
@@ -143,6 +180,11 @@ if ! grep -qE '^CONCURRENCY=' "$ENV_FILE"; then
   printf 'CONCURRENCY=%s\n' "${CONCURRENCY:-2}" >> "$ENV_FILE"
 fi
 
+chmod 600 "$ENV_FILE" 2>/dev/null || true
+
+mkdir -p "$APP_DIR/data" "$APP_DIR/profiles" "$APP_DIR/recordings"
+chmod 700 "$APP_DIR/data" "$APP_DIR/profiles" 2>/dev/null || true
+
 IP="$(detect_ip)"
 if [[ -n "$IP" ]]; then
   info "服务器 IP: $IP"
@@ -153,11 +195,19 @@ fi
 if command -v ufw >/dev/null 2>&1 && $SUDO ufw status 2>/dev/null | grep -q "Status: active"; then
   $SUDO ufw allow "$PORT/tcp" >/dev/null 2>&1 || true
   info "已放行防火墙端口 $PORT/tcp"
+elif command -v firewall-cmd >/dev/null 2>&1 && $SUDO firewall-cmd --state >/dev/null 2>&1; then
+  $SUDO firewall-cmd --permanent --add-port="$PORT/tcp" >/dev/null 2>&1 || true
+  $SUDO firewall-cmd --reload >/dev/null 2>&1 || true
+  info "已放行 firewalld 端口 $PORT/tcp"
 fi
 
 info "构建并启动容器"
 cd "$APP_DIR"
-HOST_IP="$IP" PORT="$PORT" docker compose up -d --build
+if ! HOST_IP="$IP" PORT="$PORT" docker compose up -d --build; then
+  warn "容器启动失败，最近日志："
+  docker compose logs --tail 80 || true
+  die "部署失败，请根据上方日志排查"
+fi
 
 info "等待服务就绪"
 READY=0
@@ -177,5 +227,9 @@ echo
 info "部署完成"
 echo "  本机访问:   http://localhost:$PORT"
 [[ -n "$IP" ]] && echo "  手机/局域网: http://$IP:$PORT"
+[[ -n "$PUBLIC_URL" ]] && echo "  公网地址:   $PUBLIC_URL"
+echo "  管理后台:   http://localhost:$PORT/admin"
+echo "  后台密码:   首次访问 /admin 时设置"
+echo "  首次使用:   登录后台 →「收款设置」填写 USDT-TRC20 收款地址"
 echo "  查看日志:   cd $APP_DIR && docker compose logs -f"
 echo "  停止服务:   cd $APP_DIR && docker compose down"

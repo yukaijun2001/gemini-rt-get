@@ -9,10 +9,12 @@
     "smoke": "node scripts/smoke.js"
   },
   "dependencies": {
+    "binance": "^3.7.0",
     "express": "^5.1.0",
-    "playwright-core": "^1.55.0"
+    "playwright-core": "^1.55.0",
+    "qrcode": "^1.5.4"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   }
 }

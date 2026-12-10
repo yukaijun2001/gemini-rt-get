@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#111827" />
+  <title>管理后台 · RT 提取器</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body class="admin-page">
+  <section id="setupView" class="login-wrap" hidden>
+    <div class="login-card">
+      <h1>设置后台密码</h1>
+      <p class="muted">首次使用，请设置管理后台密码（至少 8 位），后续登录使用此密码。</p>
+      <input id="setupPassword" type="password" placeholder="设置密码（至少 8 位）" autocomplete="new-password" />
+      <input id="setupConfirm" type="password" placeholder="再次输入密码" autocomplete="new-password" />
+      <button id="setupBtn" class="primary big">设置并登录</button>
+      <p id="setupMessage" class="message" hidden></p>
+    </div>
+  </section>
+
+  <section id="loginView" class="login-wrap">
+    <div class="login-card">
+      <h1>管理后台</h1>
+      <p class="muted">输入后台密码登录</p>
+      <input id="password" type="password" placeholder="后台密码" autocomplete="current-password" />
+      <button id="loginBtn" class="primary big">登录</button>
+      <p id="loginMessage" class="message" hidden></p>
+    </div>
+  </section>
+
+  <section id="dashboardView" hidden>
+    <header class="admin-header">
+      <div>
+        <h1>管理后台</h1>
+        <p class="muted" id="adminHint">订单 / 充值对账 / 收款设置</p>
+      </div>
+      <div class="header-actions">
+        <a class="mini-link" href="/" target="_blank">打开站点</a>
+        <button id="logoutBtn" class="mini">退出登录</button>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <section class="stats" id="stats"></section>
+
+      <nav class="tabs">
+        <button class="tab active" data-tab="orders">订单</button>
+        <button class="tab" data-tab="deposits">未匹配充值</button>
+        <button class="tab" data-tab="payment">收款设置</button>
+      </nav>
+
+      <section id="tab-orders" class="tab-panel">
+        <div class="panel-head">
+          <select id="orderStatusFilter">
+            <option value="">全部状态</option>
+            <option value="pending">待支付</option>
+            <option value="paid">已支付</option>
+            <option value="expired">已过期</option>
+            <option value="cancelled">已取消</option>
+          </select>
+          <button id="refreshOrders" class="mini">刷新</button>
+        </div>
+        <div class="table-wrap"><table id="ordersTable"></table></div>
+      </section>
+
+      <section id="tab-deposits" class="tab-panel" hidden>
+        <div class="panel-head">
+          <span class="muted">已到账但没有匹配到订单的充值，可对照订单手动补单。</span>
+          <button id="refreshDeposits" class="mini">刷新</button>
+        </div>
+        <div class="table-wrap"><table id="depositsTable"></table></div>
+      </section>
+
+      <section id="tab-payment" class="tab-panel" hidden>
+        <div class="settings-form">
+          <h3>收款设置</h3>
+          <p class="muted">保存后即时生效，无需重启。所有支付配置都保存在本地数据库，不写入环境变量。</p>
+
+          <div class="row2">
+            <label>收款币种
+              <select id="payCoin"><option value="USDT">USDT</option></select>
+            </label>
+            <label>单价（USDT / 次）
+              <input id="payPrice" type="number" min="0.01" step="0.01" value="1" />
+            </label>
+          </div>
+
+          <div class="settings-divider">收款网络（可同时启用多个，用户付款时自行选择）</div>
+          <div id="networkRows" class="network-rows"></div>
+
+          <div class="row2">
+            <label>订单有效期（分钟）
+              <input id="payTtl" type="number" min="5" max="120" value="30" />
+            </label>
+          </div>
+
+          <div class="settings-divider">Binance API（可选，用于自动确认到账）</div>
+          <label>API Key
+            <input id="payApiKey" type="text" placeholder="只开「允许读取」权限" spellcheck="false" />
+          </label>
+          <label>API Secret
+            <input id="payApiSecret" type="password" placeholder="留空表示不修改已保存的 Secret" spellcheck="false" />
+          </label>
+          <label class="checkline"><input id="payMock" type="checkbox" /> 测试模式（模拟支付，不查询真实充值）</label>
+          <label class="checkline"><input id="clearApiSecret" type="checkbox" /> 清空已保存的 API Secret</label>
+
+          <div class="settings-actions">
+            <button id="savePayment" class="primary">保存收款设置</button>
+            <span id="paymentStatus" class="muted"></span>
+          </div>
+          <p id="paymentMessage" class="message" hidden></p>
+          <p class="muted">说明：只填收款地址时，用户转账后需要管理员在「订单」里手动补单；同时填写 API Key/Secret 后，系统会自动查询 Binance 充值记录并开通。</p>
+        </div>
+      </section>
+
+    </main>
+  </section>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

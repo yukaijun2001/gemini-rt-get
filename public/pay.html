@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#4f46e5" />
+  <title>购买次数 · RT 提取器</title>
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/pay.css" />
+</head>
+<body class="pay-page">
+  <header class="pay-header">
+    <div class="titles">
+      <h1>Antigravity RT 提取</h1>
+      <p class="hint">按次付费 · 每次成功提取扣 1 次</p>
+    </div>
+    <a id="backLink" class="ghost-link" href="/" hidden>返回操作页</a>
+  </header>
+
+  <main class="pay-main">
+    <section id="configWarning" class="card warning-card" hidden>
+      <strong>支付通道未配置</strong>
+      <p class="muted">管理员需要先在 <code>/admin</code> 的「收款设置」填写收款地址或 Binance API Key。</p>
+    </section>
+
+    <section class="card product-card">
+      <div class="product-head">
+        <div>
+          <h2>RT 提取次数</h2>
+          <p class="muted" id="priceLine">1 USDT = 1 次 · 失败不扣次数，自动退回</p>
+        </div>
+        <div class="price-tag"><b id="unitPrice">1</b><span>USDT / 次</span></div>
+      </div>
+
+      <div class="network-picker">
+        <span class="qty-label">支付网络</span>
+        <div id="networkOptions" class="network-options"></div>
+      </div>
+
+      <div class="qty-row">
+        <span class="qty-label">购买数量</span>
+        <div class="qty-options" id="qtyOptions">
+          <button class="qty-option active" data-qty="1">1 次</button>
+          <button class="qty-option" data-qty="3">3 次</button>
+          <button class="qty-option" data-qty="5">5 次</button>
+          <button class="qty-option" data-qty="10">10 次</button>
+          <button class="qty-option" data-qty="custom">自定义</button>
+        </div>
+      </div>
+      <div id="customQtyWrap" class="custom-qty" hidden>
+        <span>自定义数量</span>
+        <input id="customQty" type="number" min="1" max="100" step="1" value="1" />
+        <span>次（1–100）</span>
+      </div>
+
+      <div class="total-row">
+        <span>应付金额</span>
+        <strong><span id="totalAmount">1.00</span> <small>USDT</small></strong>
+      </div>
+
+      <button id="createOrder" class="primary big">生成支付订单</button>
+      <p class="fineprint">当前网络 <b id="networkHint">USDT-TRC20</b> · 订单 <b id="ttlMinutes">30</b> 分钟内有效</p>
+      <p id="confirmHint" class="fineprint" hidden>当前为人工确认模式：转账后请联系管理员补单。</p>
+    </section>
+
+    <section id="paymentPanel" class="card payment-card" hidden>
+      <div class="payment-head">
+        <div>
+          <span class="muted">订单号</span>
+          <code id="orderNo">—</code>
+        </div>
+        <div class="payment-head-actions">
+          <span id="countdown" class="countdown">30:00</span>
+          <button id="cancelOrder" class="mini danger" type="button">取消订单</button>
+        </div>
+      </div>
+
+      <div class="payment-body">
+        <div class="qr-wrap">
+          <img id="qrImage" alt="充值地址二维码" />
+          <span class="qr-tip">扫码转账</span>
+        </div>
+        <div class="payment-info">
+          <div class="pay-amount"><span id="payAmount">1.00</span> <small>USDT</small></div>
+          <div class="pay-network" id="payNetwork">USDT · TRC20</div>
+          <div class="address-box">
+            <span id="payAddress" class="address">—</span>
+            <button id="copyAddress" class="mini">复制地址</button>
+          </div>
+          <p class="warn-line">必须使用指定网络转账，金额必须完全一致；请勿转入其他币种或网络。</p>
+        </div>
+      </div>
+
+      <ol class="steps">
+        <li>打开 Binance / OKX / 任意钱包，选择 <b id="stepNetwork">USDT-TRC20</b>。</li>
+        <li>复制上方地址，转账 <b id="stepAmount">1.00 USDT</b>（金额不一致无法自动到账）。</li>
+        <li>到账后本页会自动跳转；也可把交易哈希 TxID 填到下面手动验证。</li>
+      </ol>
+
+      <div class="txid-row">
+        <input id="txidInput" placeholder="选填：粘贴交易哈希 TxID" spellcheck="false" />
+        <button id="verifyTxid" class="mini">验证 TxID</button>
+      </div>
+      <p id="payMessage" class="pay-message" hidden></p>
+
+      <button id="mockPay" class="mini mock" hidden>模拟支付（测试模式）</button>
+    </section>
+
+    <section id="successPanel" class="card success-card" hidden>
+      <div class="success-icon">✓</div>
+      <h2>支付成功</h2>
+      <p id="successText" class="muted">次数已到账，正在进入操作页…</p>
+      <a class="primary button-link" href="/">立即进入</a>
+    </section>
+
+    <section class="card orders-card">
+      <div class="orders-head">
+        <h3>最近订单</h3>
+        <span class="muted">仅显示当前浏览器</span>
+      </div>
+      <div id="ordersList" class="orders-list"><p class="muted">暂无订单</p></div>
+    </section>
+
+    <p class="foot-note">加密货币转账不可撤销；到账后不支持自动退款，异常订单请联系管理员人工处理。</p>
+  </main>
+
+  <script src="/pay.js"></script>
+</body>
+</html>
