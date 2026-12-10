@@ -70,12 +70,23 @@
 
       <section id="tab-authlinks" class="tab-panel" hidden>
         <div class="link-create">
-          <input id="linkName" type="text" placeholder="备注（可选）" />
-          <input id="linkSlots" type="number" min="1" max="100" value="10" placeholder="可开槽位" />
-          <input id="linkHours" type="number" min="1" max="8760" value="24" placeholder="有效小时" />
+          <label class="link-field">
+            <span>备注（可选）</span>
+            <input id="linkName" type="text" placeholder="例如：客户 A / 测试链接" />
+          </label>
+          <label class="link-field">
+            <span>可开槽位</span>
+            <input id="linkSlots" type="number" min="1" max="100" value="10" />
+            <em>打开链接后可用的提取槽数量（1–100）</em>
+          </label>
+          <label class="link-field">
+            <span>有效时长（小时）</span>
+            <input id="linkHours" type="number" min="1" max="8760" value="24" />
+            <em>从生成时刻起多少小时内有效</em>
+          </label>
           <button id="createLink" class="primary">生成授权链接</button>
         </div>
-        <p class="muted link-hint">用户打开链接后自动绑定当前浏览器，按设定槽位数进入操作页；删除或到期后立即失效。</p>
+        <p class="muted link-hint">备注用于区分不同链接；可开槽位决定用户打开后能创建几个提取槽；有效时长到期后链接自动失效。</p>
         <p id="linkMessage" class="message" hidden></p>
         <div class="table-wrap"><table id="authLinksTable"></table></div>
       </section>

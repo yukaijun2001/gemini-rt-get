@@ -76,10 +76,14 @@ button.good { color: #047857; border-color: #a7f3d0; background: #ecfdf5; }
   .network-row .net-address, .network-row .net-fee { grid-column: 1 / -1; }
 }
 
-.link-create { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.link-create { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 8px; }
+.link-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.link-field > span { color: var(--text); font-size: 12.5px; font-weight: 600; }
+.link-field em { font-style: normal; font-size: 11px; color: #9ca3af; }
 .link-create input { min-height: 38px; border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; font-size: 13px; background: #fff; }
-.link-create #linkName { width: 220px; }
-.link-create #linkSlots { width: 120px; }
-.link-create #linkHours { width: 130px; }
+.link-create #linkName { width: 230px; }
+.link-create #linkSlots { width: 130px; }
+.link-create #linkHours { width: 150px; }
+.link-create button { margin-top: 19px; }
 .link-hint { margin: 0 0 12px; }
 .link-url { width: 320px; max-width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; font: 11px ui-monospace, Menlo, monospace; color: #4b5563; background: #fafbff; }
