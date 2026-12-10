@@ -92,7 +92,7 @@ function renderNetworks() {
     button.type = 'button';
     button.className = `network-option${network.code === selectedNetwork.code ? ' active' : ''}`;
     button.dataset.network = network.code;
-    button.innerHTML = `<strong>${config.coin}-${network.label}</strong><span>手续费：${network.fee ? `${network.fee} USDT` : '—'}</span>`;
+    button.innerHTML = `<strong>${config.coin}-${network.label}</strong>`;
     button.addEventListener('click', () => {
       if (currentOrder) return;
       selectedNetwork = network;

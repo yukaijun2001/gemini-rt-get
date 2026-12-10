@@ -118,8 +118,7 @@ export function paymentPublicConfig(store) {
     network: primary ? primary.code : 'TRX',
     networks: enabled.map(network => ({
       code: network.code,
-      label: network.label,
-      fee: network.fee
+      label: network.label
     })),
     pricePerUse: settings.pricePerUse,
     orderTtlMinutes: settings.orderTtlMinutes,

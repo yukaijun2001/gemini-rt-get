@@ -274,7 +274,7 @@ function renderNetworkRows(networks) {
       <label class="checkline"><input type="checkbox" class="net-enabled" ${net.enabled ? 'checked' : ''} /> ${escapeAttr(net.label)}</label>
       <code class="net-code">${escapeAttr(net.code)}</code>
       <input class="net-address" type="text" placeholder="${escapeAttr(net.label)} 收款地址" value="${escapeAttr(net.address)}" spellcheck="false" />
-      <input class="net-fee" type="text" placeholder="手续费（可选）" value="${escapeAttr(net.fee)}" spellcheck="false" />
+      <input class="net-fee" type="text" placeholder="手续费（仅后台显示）" value="${escapeAttr(net.fee)}" spellcheck="false" />
     </div>`).join('');
 }
 
